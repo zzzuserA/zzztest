@@ -12,6 +12,7 @@ import {luminizeRows,reactionRows,specialVoidflares,voidflareAttribute} from './
 
 import {assetFor} from './visual-assets.js';
 import {prepareSelects,focusSelect} from './ios-select.js';
+import {targetProgress} from './target.js';
 let allocationWorker=null;
 let activeRow=-1;
 const $ = id => document.getElementById(id);
@@ -83,6 +84,7 @@ function validateDamageBackup(data){
   for(const scenario of data.scenarios){
     if(!record(scenario)||!Array.isArray(scenario.agents)||scenario.agents.length!==3||!scenario.agents.every(member)||
       !record(scenario.enemy)||!['def','res','stun'].every(key=>number(scenario.enemy[key]))||
+      (scenario.enemy.hp!==undefined&&(!number(scenario.enemy.hp)||scenario.enemy.hp<0))||
       (scenario.enemy.damageRes!==undefined&&!numberMap(scenario.enemy.damageRes))||
       !Array.isArray(scenario.actions)||!scenario.actions.every(actionRow))throw Error();
     const result=calculate(scenario);
@@ -442,6 +444,7 @@ function showEquipment() {
 function showEnemy() {
   const e=current().enemy;
   $('enemy-content').innerHTML=`<div class="field-grid edit-group">
+    ${field('目標HP（任意）',e.hp??'','hp',{max:1000000000000,step:1})}
     ${field('敵の防御力',e.def,'def')}
     ${field('共通のダメージ耐性 %',e.res,'res',{min:-100,max:100})}
     ${field('ブレイク弱体倍率 %',e.stun,'stun',{max:1000})}
@@ -521,6 +524,8 @@ function showResult() {
   const delta=b-a;
   const relative=a>0 ? `（${delta>0?'+':''}${dec(delta/a*100)}%）` : '';
   $('total').textContent=fmt(report.total);
+  const target=targetProgress(report,current().enemy.hp);
+  $('target-report').innerHTML=target?`<h3>目標HPまで</h3><div class="target-summary"><strong>${target.rotations===null?'計算できません':target.rotations+'巡'}</strong><span>${target.rotations===null?'行動のダメージを確認してください':target.rotations+'巡目・行動 '+target.actionIndex+'「'+escape(current().actions[target.actionIndex-1].name||'名称未設定')+'」で到達'}</span></div>${target.rotations===null?'':`<div class="track" aria-hidden="true"><i style="width:${target.progress}%"></i></div><small>1巡: ${fmt(report.total)} / 目標: ${fmt(target.hp)} · ${target.rotations-1}巡後の残りHP ${fmt(target.remaining)}</small>`}`:'<p class="hint">敵のステータスで目標HPを設定すると、到達する行動と必要な巡数を表示します。</p>';
   $('contributions').innerHTML=report.byAgent.map((n,i)=>{
     const percent=report.total>0?100*n/report.total:0;
     return `<div class="contribution ${palette[i]}"><div><span>${escape(current().agents[i].name||'エージェント '+(i+1))}</span><strong>${fmt(n)}</strong></div><div class="track" aria-hidden="true"><i style="width:${percent}%"></i></div></div>`;
@@ -574,6 +579,7 @@ function setInput(event,resolve) {
   const [group,key]=el.dataset.key.split('.');
   const value=readInput(el);
   if(value===null){
+    if(group==='hp'&&resolve===editEnemy){delete target.hp;save();showResult();}
     if(group==='damageRes'&&key!==undefined){delete target.damageRes?.[key];save();showResult();}
     return;
   }
