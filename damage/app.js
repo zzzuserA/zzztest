@@ -29,6 +29,7 @@ const special = {yaoN:1,turbulence:2,yaoV:2};
 const linkedAction = a => Object.hasOwn(special,a.kind);
 let scenarios=[custom(),custom()];
 let side=0;
+let targetHp=0;
 let slot=0;
 let skillGroup='basic';
 let previewLevel=0;
@@ -40,11 +41,12 @@ try {
     data.scenarios.forEach(calculate);
     scenarios=data.scenarios;
     side=data.side===1?1:0;
+    targetHp=Number.isFinite(data.targetHp)?data.targetHp:(data.scenarios[side].enemy.hp??0);
   }
 } catch {}
 const current = () => scenarios[side];
 function save() {
-  try { localStorage.setItem(storageKey,JSON.stringify({scenarios,side})); } catch {}
+  try { localStorage.setItem(storageKey,JSON.stringify({scenarios,side,targetHp})); } catch {}
 }
 function validateDamageBackup(data){
   const record=zzzDataTransfer.isRecord;
@@ -81,6 +83,7 @@ function validateDamageBackup(data){
     number(row.amount)&&integer(row.count,0,10000)&&['normal','stun'].includes(row.phase)&&optionalText(row.attribute)&&
     skill(row.catalog)&&(row.reaction!==undefined||row.kind==='reaction'?reaction(row.reaction):true);
   if(!record(data)||!integer(data.side,0,1)||!Array.isArray(data.scenarios)||data.scenarios.length!==2)throw Error();
+  if(data.targetHp!==undefined&&(!number(data.targetHp)||data.targetHp<0||data.targetHp>1000000000000))throw Error();
   for(const scenario of data.scenarios){
     if(!record(scenario)||!Array.isArray(scenario.agents)||scenario.agents.length!==3||!scenario.agents.every(member)||
       !record(scenario.enemy)||!['def','res','stun'].every(key=>number(scenario.enemy[key]))||
@@ -444,7 +447,6 @@ function showEquipment() {
 function showEnemy() {
   const e=current().enemy;
   $('enemy-content').innerHTML=`<div class="field-grid edit-group">
-    ${field('目標HP（任意）',e.hp??'','hp',{max:1000000000000,step:1})}
     ${field('敵の防御力',e.def,'def')}
     ${field('共通のダメージ耐性 %',e.res,'res',{min:-100,max:100})}
     ${field('ブレイク弱体倍率 %',e.stun,'stun',{max:1000})}
@@ -524,8 +526,10 @@ function showResult() {
   const delta=b-a;
   const relative=a>0 ? `（${delta>0?'+':''}${dec(delta/a*100)}%）` : '';
   $('total').textContent=fmt(report.total);
-  const target=targetProgress(report,current().enemy.hp);
-  $('target-report').innerHTML=target?`<h3>目標HPまで</h3><div class="target-summary"><strong>${target.rotations===null?'計算できません':target.rotations+'巡'}</strong><span>${target.rotations===null?'行動のダメージを確認してください':target.rotations+'巡目・行動 '+target.actionIndex+'「'+escape(current().actions[target.actionIndex-1].name||'名称未設定')+'」で到達'}</span></div>${target.rotations===null?'':`<div class="track" aria-hidden="true"><i style="width:${target.progress}%"></i></div><small>1巡: ${fmt(report.total)} / 目標: ${fmt(target.hp)} · ${target.rotations-1}巡後の残りHP ${fmt(target.remaining)}</small>`}`:'<p class="hint">敵のステータスで目標HPを設定すると、到達する行動と必要な巡数を表示します。</p>';
+  const hp=targetHp;
+  const target=targetProgress(report,hp);
+  const other=targetProgress(reports[1-side],hp);
+  $('target-report').innerHTML=target?`<h3>目標HPまで</h3><div class="target-summary"><strong>${target.rotations===null?'計算できません':target.rotations+'巡'}</strong><span>${target.rotations===null?'行動のダメージを確認してください':target.rotations+'巡目・行動 '+target.actionIndex+'「'+escape(current().actions[target.actionIndex-1].name||'名称未設定')+'」で到達'}</span></div>${target.rotations===null?'':`<div class="track" aria-hidden="true"><i style="width:${target.progress}%"></i></div><small>1巡: ${fmt(report.total)} / 目標: ${fmt(target.hp)} · ${target.rotations-1}巡後の残りHP ${fmt(target.remaining)}</small>`}<div class="target-compare">${[0,1].map(i=>`<span>編成 ${i?'B':'A'}: <strong>${(i===side?target:other).rotations===null?'計算不可':(i===side?target:other).rotations+'巡'}</strong></span>`).join('')}</div>`:'<p class="hint">目標HPを入力すると、到達する行動とA/Bの必要巡数を表示します。</p>';
   $('contributions').innerHTML=report.byAgent.map((n,i)=>{
     const percent=report.total>0?100*n/report.total:0;
     return `<div class="contribution ${palette[i]}"><div><span>${escape(current().agents[i].name||'エージェント '+(i+1))}</span><strong>${fmt(n)}</strong></div><div class="track" aria-hidden="true"><i style="width:${percent}%"></i></div></div>`;
@@ -564,6 +568,7 @@ function show() {
   $('select-a').setAttribute('aria-pressed',side===0);
   $('select-b').setAttribute('aria-pressed',side===1);
   $('copy').textContent=side===0?'A を B にコピー':'B を A にコピー';
+  $('target-hp').value=targetHp||'';
   showRoster();showAgentControls();showBuild();showEquipment();showEnemy();showRotation();showResult();
 }
 function readInput(el) {
@@ -579,7 +584,6 @@ function setInput(event,resolve) {
   const [group,key]=el.dataset.key.split('.');
   const value=readInput(el);
   if(value===null){
-    if(group==='hp'&&resolve===editEnemy){delete target.hp;save();showResult();}
     if(group==='damageRes'&&key!==undefined){delete target.damageRes?.[key];save();showResult();}
     return;
   }
@@ -627,6 +631,13 @@ $('build-content').addEventListener('input',event=>{
   }
 });
 $('enemy-content').addEventListener('input',event=>setInput(event,editEnemy));
+$('target-hp').addEventListener('input',event=>{
+  const input=event.currentTarget;
+  const hp=input.valueAsNumber;
+  if(input.value!==''&&(!Number.isFinite(hp)||hp<0||hp>1000000000000))return;
+  targetHp=input.value===''?0:hp;
+  save();showResult();
+});
 $('rotation').addEventListener('input',event=>{
   if(event.target.hasAttribute('data-rate-level')) {
     editAction(event.target).catalog.level=Number(event.target.value);
@@ -899,10 +910,11 @@ $('equipment-content').addEventListener('click',event=>{
 });
 window.zzzDataTransfer?.install($('damage-transfer'),{
   tool:'damage',label:'ダメージシミュレーター',filename:'zzz-damage',
-  snapshot:()=>({scenarios,side}),validate:validateDamageBackup,
+  snapshot:()=>({scenarios,side,targetHp}),validate:validateDamageBackup,
   restore:data=>{
     localStorage.setItem(storageKey,JSON.stringify(data));
     ({scenarios,side}=data);
+    targetHp=data.targetHp??data.scenarios[side].enemy.hp??0;
     slot=0;
     activeRow=-1;
     show();

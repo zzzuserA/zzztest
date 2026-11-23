@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#141414">
 <title>ゼンゼロ ダメージシミュレーター</title>
 <link rel="stylesheet" href="../theme.css?v=20261120-title-font">
-<link rel="stylesheet" href="./style.css?v=20261117-menu-match-2">
+<link rel="stylesheet" href="./style.css?v=20261123-target-compare">
 <script src="../data-transfer.js?v=20261116-code-only" defer></script>
-<script type="module" src="./app.js?v=20261123-target-hp"></script>
+<script type="module" src="./app.js?v=20261123-target-compare"></script>
 <link rel="stylesheet" href="../data-share.css?v=20261116-share"></head>
 <body>
 <main class="wrap">
@@ -49,6 +49,7 @@
       <div class="label">LIVE / DAMAGE REPORT</div>
       <h2 id="result-title">計算結果</h2>
       <div class="total"><span>パーティ総ダメージ</span><strong id="total">—</strong><small>DMG / 入力した行動の合計</small></div>
+      <label class="field target-input"><span>比較する目標HP（A/B共通）</span><input id="target-hp" type="number" inputmode="numeric" min="0" max="1000000000000" step="1" placeholder="例：1000000"></label>
       <div class="target-report" id="target-report" aria-live="polite"></div>
       <h3>エージェント別</h3><div id="contributions"></div>
       <div class="comparison"><h3>編成 A / B 比較</h3><div id="comparison"></div></div>
